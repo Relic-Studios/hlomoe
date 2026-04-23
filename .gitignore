@@ -1,0 +1,28 @@
+# Weights — too large for git, regenerate via scripts/extract_weights.py
+checkpoints/*.pt
+checkpoints/*.safetensors
+
+# Tokenized data
+data/
+!data/.gitkeep
+
+# Logs
+logs/
+!logs/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
