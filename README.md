@@ -14,6 +14,7 @@ threads state across loop passes.
 | [`TRAINING_PLAN.md`](TRAINING_PLAN.md) | 3-phase curriculum, datasets, hyperparameters, budget sketch |
 | [`RISKS.md`](RISKS.md) | **Read before resuming.** 5 silent bugs found in audit |
 | [`REPRODUCE.md`](REPRODUCE.md) | Setup, pre-flight test ladder, launch commands |
+| [`TIER2_RUNBOOK.md`](TIER2_RUNBOOK.md) | **Cheapest proof-of-concept** — ~$30–80, 100 M tokens, vs-random ablation |
 
 ## Current state
 
