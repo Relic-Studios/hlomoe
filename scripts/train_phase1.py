@@ -183,6 +183,19 @@ def main():
     parser.add_argument("--pt-data", type=str, default=None, help="Pre-tokenized .pt tensor file (N, seq_len+1) — fastest, no PyArrow")
     parser.add_argument("--pt-data-dir", type=str, default=None, help="Dir of .pt shard files from prepare_corpus.py --output-pt")
     parser.add_argument("--wandb", action="store_true", help="Enable Weights & Biases logging")
+    parser.add_argument(
+        "--random-routing",
+        action="store_true",
+        help="Tier 2 ablation: replace learned router with uniform random top-k. "
+             "Use with identical --seed and data as the learned run to produce the "
+             "null-hypothesis baseline. See TIER2_RUNBOOK.md.",
+    )
+    parser.add_argument(
+        "--use-shared-expert",
+        action="store_true",
+        help="Enable the always-active shared expert residual. Default off because "
+             "it is randomly initialized (see RISKS.md #1). Only flip after proper init.",
+    )
     args = parser.parse_args()
 
     torch.manual_seed(args.seed + local_rank)
@@ -316,6 +329,22 @@ def main():
     model = HLoMoEModel.from_pretrained_components(ouro_model, experts)
     model.to(args.device)
     del ouro_model, experts
+
+    # Tier 2 ablation wiring — see TIER2_RUNBOOK.md
+    if args.random_routing:
+        model.set_random_routing(True)
+        if is_main:
+            logger.warning(
+                "RANDOM ROUTING ENABLED — learned router output is replaced with "
+                "uniform random logits. This is the null-hypothesis baseline."
+            )
+    if args.use_shared_expert:
+        model.set_use_shared_expert(True)
+        if is_main:
+            logger.warning(
+                "SHARED EXPERT ENABLED — uses random init unless SVD-projected from "
+                "Ouro FFN. See RISKS.md #1 before trusting results."
+            )
 
     # ── Freeze ──
     from src.trainer import freeze_non_router_params, RoutingMetrics

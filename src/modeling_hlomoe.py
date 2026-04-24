@@ -104,8 +104,15 @@ class HLoMoESparseMoE(nn.Module):
             for _ in range(n_experts)
         ])
 
-        # Shared expert (always active) — intermediate matches OLMoE for simplicity
+        # Shared expert — randomly initialized, gated off by default.
+        # See RISKS.md §1: real Phase 1 should SVD-project Ouro's dense FFN
+        # (intermediate=5632) down to 1024 and copy. Until then, keep it off.
         self.shared_expert = OLMoEExpertMLP(hidden_size, intermediate_size)
+        self.use_shared_expert = False  # toggle via HLoMoEModel.set_use_shared_expert
+
+        # Tier 2 ablation: replace learned routing with uniform random.
+        # Toggle via HLoMoEModel.set_random_routing — default off.
+        self.random_routing = False
 
         # RMoE recurrent router
         self.router = RMoERouter(
@@ -120,7 +127,7 @@ class HLoMoESparseMoE(nn.Module):
         x: torch.Tensor,
         current_ut: int,
         rmoe_state: RMoEState,
-        training_bias_update: bool = False,
+        training_bias_update: bool = True,
     ) -> Tuple[torch.Tensor, torch.Tensor, RMoEState]:
         """
         Returns:
@@ -130,9 +137,17 @@ class HLoMoESparseMoE(nn.Module):
         """
         B, S, H = x.shape
 
-        # RMoE routing: GRU threads state across loop passes
+        # RMoE routing: GRU threads state across loop passes.
+        # Tier 2 ablation short-circuits to uniform random logits (no GRU update),
+        # producing the null-hypothesis baseline for learned-vs-random comparison.
         gru_state = rmoe_state[self.moe_layer_idx]
-        router_logits, new_gru_state = self.router(x, gru_state, current_ut)
+        if self.random_routing:
+            router_logits = torch.randn(
+                B, S, self.n_experts, device=x.device, dtype=x.dtype
+            )
+            new_gru_state = gru_state
+        else:
+            router_logits, new_gru_state = self.router(x, gru_state, current_ut)
         rmoe_state[self.moe_layer_idx] = new_gru_state  # update in-place
 
         routing_weights = F.softmax(router_logits, dim=-1)  # (B, S, n_experts)
@@ -169,9 +184,10 @@ class HLoMoESparseMoE(nn.Module):
             w = (topk_weights_flat[token_mask] * mask[token_mask].float()).sum(dim=-1, keepdim=True)
             output[token_mask] += expert_out * w
 
-        # Shared expert: always active
-        shared_out = self.shared_expert(x_flat)
-        output = output + shared_out
+        # Shared expert: gated; default off until properly initialized.
+        if self.use_shared_expert:
+            shared_out = self.shared_expert(x_flat)
+            output = output + shared_out
 
         return output.view(B, S, H), router_entropy, rmoe_state
 
@@ -266,6 +282,20 @@ class HLoMoEModel(nn.Module):
 
         # Layers: mix of HLoMoEDecoderLayer (MoE) and original OuroDecoderLayer (dense)
         self.layers = ouro_model.model.layers  # will be patched in from_pretrained_components
+
+    def set_random_routing(self, flag: bool) -> None:
+        """Tier 2 ablation: flip every MoE block's router to uniform random."""
+        for layer in self.layers:
+            mlp = getattr(layer, "mlp", None)
+            if isinstance(mlp, HLoMoESparseMoE):
+                mlp.random_routing = flag
+
+    def set_use_shared_expert(self, flag: bool) -> None:
+        """Re-enable shared expert residual (after proper init). Default is off."""
+        for layer in self.layers:
+            mlp = getattr(layer, "mlp", None)
+            if isinstance(mlp, HLoMoESparseMoE):
+                mlp.use_shared_expert = flag
 
     @classmethod
     def from_pretrained_components(

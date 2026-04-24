@@ -8,6 +8,11 @@ good model. It proves the thesis isn't broken.
 **Wall time:** ~8–12 hours of pod time (two 3–4 h runs + setup + debug slack).
 **Tokens:** 100 M per run × 2 runs = 200 M total.
 
+> **Patches are already applied on branch `tier2`.** `git checkout tier2` to
+> get the pre-flight fixes and the `--random-routing` ablation flag. The
+> diffs in Step 1 and Step 2 below document what changed; you don't need to
+> apply them yourself. Verify with `python tests/test_tier2_toggles.py`.
+
 Do not skip Step 1. Do not skip Step 5. Everything else is rearrangeable.
 
 ---
@@ -228,10 +233,11 @@ Secondary plots for the writeup:
 
 ## Step 7 — Checklist before pressing "go"
 
-- [ ] Fix A applied, verified bias buffer changes across steps
-- [ ] Fix B applied, verified `shared_expert` grad norm is zero
-- [ ] Random-routing ablation added, verified Run B produces uniform utilization
-- [ ] `--random-routing` flag plumbed into `train_phase1.py`
+- [x] Fix A applied on branch `tier2`
+- [x] Fix B applied on branch `tier2`
+- [x] Random-routing ablation added on branch `tier2`
+- [x] `--random-routing` flag plumbed into `train_phase1.py`
+- [ ] `python tests/test_tier2_toggles.py` passes on the actual training pod
 - [ ] 100 M tokens of FineWeb-Edu tokenized to `.pt`, pushed to network volume
 - [ ] 2 M-token held-out val split exists and is not in train shards
 - [ ] `verify_forward.py` passes on the exact pod that will run training
